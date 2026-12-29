@@ -10,6 +10,10 @@ import { ComposerPill } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import {
+  KIT_BUNDLE_VERSION,
+  kitReportClientDiagRpc,
+} from "../../../shared/host/contracts.ts";
+import {
   NEXT_DRAFT_METADATA_KEY,
   dismissSuggestionRpc,
   ensureSuggestionRpc,
@@ -34,6 +38,8 @@ import {
   useStreamDraftState,
 } from "./store.ts";
 
+const reportedFooterKeys = new Set<string>();
+
 interface ControllerHookInput {
   readonly store: SuggestionClientStore;
   readonly agentId: string;
@@ -56,6 +62,7 @@ function useSuggestionController({
   const ensureRpc = useRpc(ensureSuggestionRpc);
   const runAsyncRpc = useRpc(runAsyncSuggestionRpc);
   const setSlotRpc = useRpc(setActiveSlotRpc);
+  const reportDiagRpc = useRpc(kitReportClientDiagRpc);
 
   const settings =
     settingsState.status === "ready" ? settingsState.values : DEFAULT_NEXT_DRAFT_SETTINGS;
@@ -89,6 +96,35 @@ function useSuggestionController({
     store.setSettings(settings);
     store.setAgentReady(agentId, isReady);
   }, [agentId, isReady, settings, store]);
+
+  useEffect(() => {
+    const summary =
+      `agent=${agentId.slice(0, 8)} status=${String(agentStatus)} ready=${isReady ? 1 : 0}` +
+      ` enabled=${settings.enabled ? 1 : 0} promptLen=${prompt.length}` +
+      ` meta=${metaState ? 1 : 0} stream=${streamState ? 1 : 0}` +
+      ` cand=${activeCandidate ? 1 : 0} dismissed=${isDismissed ? 1 : 0} compact=${isCompact ? 1 : 0}`;
+    if (reportedFooterKeys.has(summary)) return;
+    if (reportedFooterKeys.size > 50) reportedFooterKeys.clear();
+    reportedFooterKeys.add(summary);
+    void reportDiagRpc({
+      version: KIT_BUNDLE_VERSION,
+      platform: Platform.OS,
+      phase: "footer",
+      detail: summary,
+    }).catch(() => {});
+  }, [
+    activeCandidate,
+    agentId,
+    agentStatus,
+    isCompact,
+    isDismissed,
+    isReady,
+    metaState,
+    prompt.length,
+    reportDiagRpc,
+    settings.enabled,
+    streamState,
+  ]);
 
   // Recover legacy/cold conversations on demand (Stage 1 only; zero extra tokens).
   useEffect(() => {

@@ -1,11 +1,56 @@
-import { Component, type ComponentType, type ReactNode } from "react";
+import { Component, type ComponentType, type ReactNode, useSyncExternalStore } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { Text, View } from "react-native";
-import { kitStateSubscription } from "../../shared/host/contracts.ts";
+import { Platform, Text, View } from "react-native";
+import {
+  KIT_BUNDLE_VERSION,
+  kitReportClientDiagRpc,
+  kitStateSubscription,
+} from "../../shared/host/contracts.ts";
 import type { ClientCapability, KitStateSnapshot } from "../../shared/host/types.ts";
 import { kitHostMessages } from "./i18n.ts";
 import { KitOverviewSettingsScreen } from "./overview-settings.tsx";
 import type { KitClientModule } from "./types.ts";
+
+export interface ClientModuleDiag {
+  readonly id: string;
+  readonly status: "mounted" | "skipped" | "failed" | "unmounted";
+  readonly error: string | null;
+}
+
+export interface ClientHostDiagSnapshot {
+  readonly version: string;
+  readonly platform: string;
+  readonly capabilities: Readonly<Record<string, boolean>>;
+  readonly modules: Readonly<Record<string, ClientModuleDiag>>;
+}
+
+let currentClientDiag: ClientHostDiagSnapshot = {
+  version: KIT_BUNDLE_VERSION,
+  platform: Platform.OS,
+  capabilities: {},
+  modules: {},
+};
+const diagListeners = new Set<() => void>();
+
+function updateClientDiag(next: ClientHostDiagSnapshot): void {
+  currentClientDiag = next;
+  for (const listener of diagListeners) {
+    listener();
+  }
+}
+
+export function useClientHostDiag(): ClientHostDiagSnapshot {
+  return useSyncExternalStore(
+    (listener) => {
+      diagListeners.add(listener);
+      return () => {
+        diagListeners.delete(listener);
+      };
+    },
+    () => currentClientDiag,
+    () => currentClientDiag,
+  );
+}
 
 interface BoundaryProps {
   readonly moduleId: string;
@@ -258,6 +303,24 @@ export function runClientHost(
     }),
   );
 
+  const capabilities: Record<string, boolean> = {
+    addChatFooterItem: typeof (root as unknown as Record<string, unknown>).addChatFooterItem === "function",
+    addComposerPillItem: typeof (root as unknown as Record<string, unknown>).addComposerPillItem === "function",
+    addAction: typeof (root as unknown as Record<string, unknown>).addAction === "function",
+    addSlashCommand: typeof root.addSlashCommand === "function",
+    addCommandCenterItem: typeof root.addCommandCenterItem === "function",
+    subscribe: typeof root.subscribe === "function",
+  };
+  const moduleDiagMap: Record<string, ClientModuleDiag> = {};
+  const publishDiag = () => {
+    updateClientDiag({
+      version: KIT_BUNDLE_VERSION,
+      platform: Platform.OS,
+      capabilities,
+      modules: { ...moduleDiagMap },
+    });
+  };
+
   function unmountModule(moduleId: string): void {
     const entry = mounted.get(moduleId);
     if (!entry) return;
@@ -273,6 +336,8 @@ export function runClientHost(
       remove();
     }
     entry.tracked.clear();
+    moduleDiagMap[moduleId] = { id: moduleId, status: "unmounted", error: null };
+    publishDiag();
   }
 
   function mountModule(mod: KitClientModule): void {
@@ -282,6 +347,12 @@ export function runClientHost(
       console.warn(
         `[paseo-agent-kit][${moduleId}] skipped on this client: missing required capabilities`,
       );
+      moduleDiagMap[moduleId] = {
+        id: moduleId,
+        status: "skipped",
+        error: "missing required capabilities",
+      };
+      publishDiag();
       return;
     }
 
@@ -293,12 +364,17 @@ export function runClientHost(
         userCleanup: typeof userCleanup === "function" ? userCleanup : undefined,
         tracked,
       });
+      moduleDiagMap[moduleId] = { id: moduleId, status: "mounted", error: null };
+      publishDiag();
     } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err);
       console.error(`[paseo-agent-kit][${moduleId}] client contribute failed`, err);
       for (const remove of [...tracked]) {
         remove();
       }
       tracked.clear();
+      moduleDiagMap[moduleId] = { id: moduleId, status: "failed", error: errorMsg };
+      publishDiag();
     }
   }
 
@@ -323,6 +399,19 @@ export function runClientHost(
     if (mod.meta.defaultEnabled) {
       mountModule(mod);
     }
+  }
+  publishDiag();
+
+  if (typeof root.rpc === "function") {
+    void root
+      .rpc(kitReportClientDiagRpc, {
+        version: KIT_BUNDLE_VERSION,
+        platform: Platform.OS,
+        phase: "boot",
+        capabilities,
+        modules: Object.values(moduleDiagMap),
+      })
+      .catch(() => {});
   }
 
   if (typeof root.subscribe === "function") {

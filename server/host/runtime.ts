@@ -9,7 +9,7 @@ import type {
 } from "@getpaseo/plugin/server";
 import type { ZodType } from "zod";
 import {
-  DEFAULT_KIT_HOST_SETTINGS, kitHostSettings, kitSetModuleEnabledRpc,
+  DEFAULT_KIT_HOST_SETTINGS, kitHostSettings, kitReportClientDiagRpc, kitSetModuleEnabledRpc,
   kitStateSubscription, kitStatusRpc, type KitHostSettings,
 } from "../../shared/host/contracts.ts";
 import type { KitModuleStatus, KitStateSnapshot, OpenBeforeErrorPolicy } from "../../shared/host/types.ts";
@@ -239,11 +239,30 @@ export async function runServerHost(rootServer: PluginServerContext, modules: re
   });
   await enqueue(() => reconcile(initial.status === "ready" ? initial.values : DEFAULT_KIT_HOST_SETTINGS));
   rootServer.handle(kitStatusRpc, snapshot);
+  rootServer.handle(kitReportClientDiagRpc, (input) => {
+    const caps = input.capabilities
+      ? Object.entries(input.capabilities).map(([k, v]) => `${k}=${v ? 1 : 0}`).join(",")
+      : "";
+    const mods = input.modules
+      ? input.modules.map((m) => `${m.id}:${m.status}${m.error ? `(${m.error})` : ""}`).join(",")
+      : "";
+    console.log(
+      `[paseo-agent-kit] client-diag phase=${input.phase} v=${input.version} os=${input.platform}` +
+        (caps ? ` caps=${caps}` : "") +
+        (mods ? ` mods=${mods}` : "") +
+        (input.detail ? ` detail=${input.detail}` : ""),
+    );
+    return { ok: true };
+  });
   rootServer.handle(kitStateSubscription, async (_, { push }) => {
     const send = (state: KitStateSnapshot) => push({ type: "snapshot", state });
     listeners.add(send);
+    console.log(`[paseo-agent-kit] stream=kit.state-stream event=open listeners=${listeners.size}`);
     try { await send(snapshot()); } catch (error) { listeners.delete(send); throw error; }
-    return () => { listeners.delete(send); };
+    return () => {
+      listeners.delete(send);
+      console.log(`[paseo-agent-kit] stream=kit.state-stream event=close listeners=${listeners.size}`);
+    };
   });
   rootServer.handle(kitSetModuleEnabledRpc, ({ moduleId, enabled }) => enqueue(async () => {
     const slot = slots.find(s => s.status.id === moduleId);

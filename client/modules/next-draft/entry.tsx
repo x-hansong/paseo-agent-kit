@@ -1,4 +1,9 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
+import { Platform } from "react-native";
+import {
+  KIT_BUNDLE_VERSION,
+  kitReportClientDiagRpc,
+} from "../../../shared/host/contracts.ts";
 import {
   dismissSuggestionRpc,
   runAsyncSuggestionRpc,
@@ -138,9 +143,26 @@ export default function contribute(client: PluginClientContext) {
     );
   }
 
+  const safeRegister = (label: string, register: () => () => void) => {
+    try {
+      cleanups.push(register());
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[paseo-agent-kit][next-draft] ${label} failed`, err);
+      void client
+        .rpc(kitReportClientDiagRpc, {
+          version: KIT_BUNDLE_VERSION,
+          platform: Platform.OS,
+          phase: "boot",
+          detail: `next-draft:${label}:${msg}`,
+        })
+        .catch(() => {});
+    }
+  };
+
   // Native Paseo actions (guard for >=0.18.0 client compatibility).
   if (typeof client.addAction === "function") {
-    cleanups.push(
+    safeRegister("addAction:accept", () =>
       client.addAction({
         id: "next-draft-accept-action",
         title: nextDraftMessages.message("commandAcceptTitle"),
@@ -153,7 +175,7 @@ export default function contribute(client: PluginClientContext) {
         },
       }),
     );
-    cleanups.push(
+    safeRegister("addAction:run-async", () =>
       client.addAction({
         id: "next-draft-run-async-action",
         title: nextDraftMessages.message("commandRunAsyncTitle"),
@@ -164,7 +186,7 @@ export default function contribute(client: PluginClientContext) {
         },
       }),
     );
-    cleanups.push(
+    safeRegister("addAction:toggle-slot", () =>
       client.addAction({
         id: "next-draft-toggle-slot-action",
         title: nextDraftMessages.message("commandToggleSlotTitle"),
@@ -178,7 +200,7 @@ export default function contribute(client: PluginClientContext) {
   }
 
   // Command Center entries for explicit keyboard / palette usage.
-  cleanups.push(
+  safeRegister("addCommandCenterItem:accept", () =>
     client.addCommandCenterItem({
       id: "next-draft-accept",
       title: nextDraftMessages.message("commandAcceptTitle"),
@@ -193,7 +215,7 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
 
-  cleanups.push(
+  safeRegister("addCommandCenterItem:run-async", () =>
     client.addCommandCenterItem({
       id: "next-draft-run-async",
       title: nextDraftMessages.message("commandRunAsyncTitle"),
@@ -206,7 +228,7 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
 
-  cleanups.push(
+  safeRegister("addCommandCenterItem:dismiss", () =>
     client.addCommandCenterItem({
       id: "next-draft-dismiss",
       title: nextDraftMessages.message("commandDismissTitle"),
@@ -220,7 +242,7 @@ export default function contribute(client: PluginClientContext) {
   );
 
   // Slash command: /nd-predict [profileName] for ad-hoc comparison on any existing conversation.
-  cleanups.push(
+  safeRegister("addSlashCommand:nd-predict", () =>
     client.addSlashCommand({
       name: "nd-predict",
       description: nextDraftMessages.message("slashPredictDescription"),

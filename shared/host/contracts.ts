@@ -102,6 +102,32 @@ export const kitSetModuleEnabledRpc = defineRpc({
   }),
 });
 
+export const KIT_BUNDLE_VERSION = "0.2.1";
+
+export const kitClientDiagInputSchema = z.object({
+  version: z.string(),
+  platform: z.string(),
+  phase: z.enum(["boot", "reconcile", "footer"]),
+  capabilities: z.record(z.string(), z.boolean()).optional(),
+  modules: z
+    .array(
+      z.object({
+        id: z.string(),
+        status: z.enum(["mounted", "skipped", "failed", "unmounted"]),
+        error: z.string().nullable(),
+      }),
+    )
+    .optional(),
+  detail: z.string().optional(),
+});
+export type KitClientDiagInput = z.output<typeof kitClientDiagInputSchema>;
+
+export const kitReportClientDiagRpc = defineRpc({
+  name: "kit.report-client-diag",
+  input: kitClientDiagInputSchema,
+  output: z.object({ ok: z.boolean() }),
+});
+
 export const kitStateSubscription = defineSubscription({
   name: "kit.state-stream",
   input: z.object({}),

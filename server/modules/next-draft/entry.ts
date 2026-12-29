@@ -181,15 +181,21 @@ export default function contribute(server: PluginServerContext & { dataDir?: str
     if (agentId) await store.readPersistedOrMetadata(agentId, paseo);
     const matches = (id: string) => agentId === undefined || agentId === id;
     const states = store.list().filter(state => matches(state.agentId));
+    const scopeLabel = agentId ? agentId.slice(0, 8) : "*";
+    console.log(`[next-draft] stream=open scope=${scopeLabel} states=${states.length}`);
     const snapshot = push({ type: "snapshot", states });
     const unsubscribe = store.subscribe(event => {
       if (matches(event.type === "clear" ? event.agentId : event.state.agentId)) {
         void push(event).catch(cleanup);
       }
     });
+    let closed = false;
     function cleanup() {
+      if (closed) return;
+      closed = true;
       signal.removeEventListener("abort", cleanup);
       unsubscribe();
+      console.log(`[next-draft] stream=close scope=${scopeLabel}`);
     }
     signal.addEventListener("abort", cleanup, { once: true });
     if (signal.aborted) cleanup();

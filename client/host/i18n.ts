@@ -22,6 +22,8 @@ export const kitHostMessages = defineTranslations({
       saveFailed: "Could not save Agent Kit settings.",
       openBeforeErrorPrefix: "Last open hook error: {{error}}",
       bootErrorPrefix: "Startup error: {{error}}",
+      clientErrorPrefix: "Client mount error: {{error}}",
+      clientRuntimeBanner: "Client bundle v{{version}} ({{platform}})",
       moduleBoundaryError: "Module {{moduleId}} failed to render: {{error}}",
     },
     "zh-CN": {
@@ -44,6 +46,8 @@ export const kitHostMessages = defineTranslations({
       saveFailed: "保存 Agent 工具箱设置失败。",
       openBeforeErrorPrefix: "最近一次打开会话异常：{{error}}",
       bootErrorPrefix: "启动异常：{{error}}",
+      clientErrorPrefix: "客户端挂载异常：{{error}}",
+      clientRuntimeBanner: "客户端版本 v{{version}}（{{platform}}）",
       moduleBoundaryError: "模块 {{moduleId}} 渲染失败：{{error}}",
     },
   },

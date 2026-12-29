@@ -24,11 +24,13 @@ import {
 } from "../../shared/host/contracts.ts";
 import type { KitStateSnapshot, OpenBeforeErrorPolicy } from "../../shared/host/types.ts";
 import { useKitHostI18n } from "./i18n.ts";
+import { useClientHostDiag } from "./runtime.tsx";
 
 const STATUS_QUERY_KEY = ["paseo-agent-kit", "status"] as const;
 
 export function KitOverviewSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const { locale, t } = useKitHostI18n();
+  const clientDiag = useClientHostDiag();
   const isZh = locale.toLowerCase().startsWith("zh");
   const colors = theme.colors;
   const toast = useToast();
@@ -153,6 +155,10 @@ export function KitOverviewSettingsScreen({ theme, layout }: PluginSurfaceProps)
             if (mod.lastOpenBeforeError) {
               hintParts.push(t("openBeforeErrorPrefix", { error: mod.lastOpenBeforeError }));
             }
+            const clientMod = clientDiag.modules[mod.id];
+            if (clientMod?.error) {
+              hintParts.push(t("clientErrorPrefix", { error: clientMod.error }));
+            }
             return (
               <SettingsSwitch
                 key={mod.id}
@@ -168,6 +174,13 @@ export function KitOverviewSettingsScreen({ theme, layout }: PluginSurfaceProps)
           })}
         </SettingsCard>
       </SettingsSection>
+
+      <Text style={{ color: colors.foregroundMuted, fontSize: Math.max(11, (theme.fontSize?.sm ?? 13) - 1) }}>
+        {t("clientRuntimeBanner", {
+          version: clientDiag.version,
+          platform: clientDiag.platform,
+        })}
+      </Text>
 
       <SettingsSection title={t("sectionOpenHook")}>
         <SettingsCard>
