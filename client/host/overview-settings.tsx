@@ -52,10 +52,25 @@ export function KitOverviewSettingsScreen({ theme, layout }: PluginSurfaceProps)
   });
 
   const toggleMutation = useMutation({
-    mutationFn: (input: { moduleId: string; enabled: boolean }) => toggleModule(input),
+    mutationFn: async (input: { moduleId: string; enabled: boolean }) => {
+      if (hostSettings.status === "ready") {
+        const nextValues = {
+          ...hostSettings.values,
+          enabledModules: {
+            ...hostSettings.values.enabledModules,
+            [input.moduleId]: input.enabled,
+          },
+        };
+        const saved = await hostSettings.save(nextValues, hostSettings.revision);
+        if (!saved) {
+          throw new Error(t("saveFailed"));
+        }
+        return;
+      }
+      await toggleModule(input);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: STATUS_QUERY_KEY });
-      await hostSettings.reload();
     },
     onError: (err) => {
       toast.error(
