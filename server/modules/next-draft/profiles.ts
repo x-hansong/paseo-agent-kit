@@ -6,10 +6,10 @@ import { z } from "zod";
 import { hostProfileOptionSchema, type HostProfileOption } from "../../../shared/modules/next-draft/contracts.ts";
 
 const profileSchema = hostProfileOptionSchema.extend({
-  model: z.string().nullable().default(null),
-  thinkingOptionId: z.string().nullable().default(null),
-  modeId: z.string().optional(),
-  options: z.record(z.string(), z.unknown()).optional(),
+  model: z.string().nullish().transform(value => value ?? null),
+  thinkingOptionId: z.string().nullish().transform(value => value ?? null),
+  modeId: z.string().nullish().transform(value => value ?? undefined),
+  options: z.record(z.string(), z.unknown()).nullish().transform(value => value ?? undefined),
 });
 export type HostProfile = z.infer<typeof profileSchema>;
 

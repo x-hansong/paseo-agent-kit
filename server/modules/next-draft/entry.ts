@@ -86,8 +86,12 @@ export default function contribute(server: PluginServerContext & { dataDir?: str
     const choice = profileChoice(settings, input);
     const profile = resolveProfile(await readProfiles(paseo), choice);
     const state = store.get(agentId);
-    if (!current() || state?.turnId !== turnId || state.asyncStatus === "running") {
+    const allowReplaceRunning = Boolean(input && (input.force || input.profileName || input.profileId));
+    if (!current() || state?.turnId !== turnId || (state.asyncStatus === "running" && !allowReplaceRunning)) {
       return { state, started: false };
+    }
+    if (state.asyncStatus === "running" && allowReplaceRunning) {
+      worker.cancelAgent(agentId);
     }
     if (!input && (state.primary || state.asyncDraft || state.dismissedTurnId === turnId)) {
       return { state, started: false };
@@ -133,7 +137,7 @@ export default function contribute(server: PluginServerContext & { dataDir?: str
       if (!settings.enabled || !current()) return { state: store.get(agentId), started: false };
       const [snapshot] = await Promise.all([
         readLatestTurnSnapshot(paseo, agentId, undefined, {
-          includeContext: runAsync, disabledProviders: settings.disabledProviders,
+          includeContext: runAsync, disabledProviders: runAsync ? [] : settings.disabledProviders,
         }),
         store.readPersistedOrMetadata(agentId, paseo),
       ]);

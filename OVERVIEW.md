@@ -4,7 +4,7 @@ Modular Paseo host plugin that combines four agent workflow modules with per-mod
 
 - **Agent Policies**: Rule-based behavioral prompt injection on session open, Profile-bound delegation templates, host-local overrides, and `/policies` mid-session attachments.
 - **Reference Fork**: Cross-model conversation turn forking (`/rfork`) with per-turn quick actions and lazy parent-history snapshots.
-- **Next Draft**: Inline predictive next-message drafts with desktop `Tab` completion and mobile `Space` or footer acceptance.
+- **Next Draft**: Two-stage predictive next-message drafts with zero-overhead inline tags, local numbered-choice fallback, optional async Paseo Profile fallback (default `Sol`), persistent dual-slot metadata cards that stay visible across `closed` sessions and restarts, side-by-side comparison (`/nd-predict [profile]`), desktop `Tab`, and mobile `Space` acceptance.
 - **Conversation Exporter**: Export agent conversations as Markdown or JSON to your clipboard or a host directory (`/export`).
 
 ## Settings and hot toggles

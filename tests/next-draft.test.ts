@@ -377,7 +377,7 @@ test('Stage 1 miss streams running then Sol prediction and clear, scoped to one 
   assert.equal(state?.activeSlot, 'async');
   assert.equal(state?.asyncDraft?.profileName, 'Sol');
   assert.equal(getActiveCandidate(state)?.source, 'async-profile');
-  assert.deepEqual(p.fetches, [1, 4].map(limit => ({ direction: 'tail', limit, wholeTurns: true })));
+  assert.deepEqual(p.fetches, [1, 40].map(limit => ({ direction: 'tail', limit, wholeTurns: true })));
   assert.match(p.created[0].prompt ?? '', /Fix CI[\s\S]*The build failed/);
   assert.deepEqual(p.archived, [1]);
   await p.invoke('agent.archive.after', { agent: { id: 'other' } });
@@ -480,4 +480,84 @@ test('new turns and archives invalidate pending reads and abort helpers without 
   await predicting;
   assert.deepEqual(p.archived, [1]);
   assert.equal(await p.get(), null);
+});
+
+test('profiles with null modeId/thinkingOptionId parse cleanly and skip low thinking override', async t => {
+  const { readProfiles } = await import('../server/modules/next-draft/profiles.ts');
+  const { AsyncPredictionWorker } = await import('../server/modules/next-draft/async-worker.ts');
+  const fakePaseo = {
+    config: {
+      get: async () => ({
+        config: {
+          agentProfiles: [
+            { id: 'p-null', name: 'Pi-Astra', provider: 'pi', model: 'openai-codex/gpt-6.3-astra', modeId: null, thinkingOptionId: null, options: null },
+          ],
+        },
+      }),
+    },
+  };
+  const profiles = await readProfiles(fakePaseo as never);
+  assert.equal(profiles.length, 1);
+  assert.equal(profiles[0].name, 'Pi-Astra');
+  assert.equal(profiles[0].modeId, undefined);
+  assert.equal(profiles[0].thinkingOptionId, null);
+
+  let capturedConfig: Record<string, unknown> | undefined;
+  const workerDir = mkdtempSync(join(tmpdir(), 'nd-worker-'));
+  t.after(() => rmSync(workerDir, { recursive: true, force: true }));
+  const worker = new AsyncPredictionWorker(workerDir);
+  const helperPaseo = {
+    agents: {
+      create: async (opts: { config: Record<string, unknown> }) => {
+        capturedConfig = opts.config;
+        return {
+          waitForFinish: async () => ({ status: 'idle' }),
+          timeline: { refetch: async () => ({ entries: [{ turnId: 'h1', item: { type: 'assistant_message', text: '{"primary":"Run check now","alternatives":[]}' } }] }) },
+          archive: async () => ({ archivedAt: new Date().toISOString() }),
+        };
+      },
+    },
+  };
+  const res = await worker.run({
+    paseo: helperPaseo as never, agentId: 'a1', turnId: 't1', profile: profiles[0],
+    thinkingOverride: 'low', timeoutMs: 5000, recentContext: 'assistant: done',
+  });
+  assert.equal(res.text, 'Run check now');
+  assert.equal(capturedConfig?.thinkingOptionId, undefined);
+  await worker.dispose();
+});
+
+test('legacy timeline entries without turnId synthesize seq key and manual run works on disabledProviders', async t => {
+  const p = pipeline(t, { disabledProviders: ['pi'] });
+  p.controls.entries = [{ seq: 42, turnId: null, item: { type: 'assistant_message', text: 'Reply without turnId.' } } as unknown as (typeof p.controls.entries)[number]];
+  // Auto ensure skips disabled provider, manual run-async still runs cleanly on seq:42
+  assert.equal((await p.rpc(ensureSuggestionRpc)).state, null);
+  const res = await p.rpc(runAsyncSuggestionRpc, { agentId: 'a', force: true });
+  assert.equal(res.started, true);
+  assert.equal(res.state?.turnId, 'seq:42');
+  assert.equal(res.state?.asyncDraft?.text, 'Show the failure');
+});
+
+test('client space-accept never permanently dismisses on typing and metadata merge prefers newest updatedAt', async () => {
+  const { evaluatePromptTransition } = await import('../client/modules/next-draft/space-accept.ts');
+  const { mergeDraftStates } = await import('../client/modules/next-draft/store.ts');
+  assert.equal(
+    evaluatePromptTransition({ prevPrompt: '', nextPrompt: 'h', hasSuggestion: true, isReady: true, spaceAcceptActive: true }),
+    'noop',
+  );
+  assert.equal(
+    evaluatePromptTransition({ prevPrompt: '', nextPrompt: ' ', hasSuggestion: true, isReady: true, spaceAcceptActive: true }),
+    'accept',
+  );
+  assert.equal(
+    evaluatePromptTransition({ prevPrompt: 'a', nextPrompt: '', hasSuggestion: true, isReady: true, spaceAcceptActive: true }),
+    'noop',
+  );
+  const older = {
+    schemaVersion: 1 as const, agentId: 'a', turnId: 't1', primary: null, asyncDraft: null,
+    activeSlot: 'primary' as const, asyncStatus: 'idle' as const, dismissedTurnId: null, updatedAt: 100,
+  };
+  const newer = { ...older, updatedAt: 200, asyncStatus: 'running' as const };
+  assert.equal(mergeDraftStates(older, newer)?.updatedAt, 200);
+  assert.equal(mergeDraftStates(newer, older)?.updatedAt, 200);
 });

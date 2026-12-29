@@ -1,4 +1,4 @@
-import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
+import { type PluginSurfaceProps, useRpc, useSettings } from "@getpaseo/plugin/client";
 import {
   Loading,
   ScrollView,
@@ -8,8 +8,12 @@ import {
   SettingsSwitch,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
+import {
+  listProfilesRpc,
+  type HostProfileOption,
+} from "../../../shared/modules/next-draft/contracts.ts";
 import {
   type NextDraftSettings,
   type SpaceAcceptMode,
@@ -29,12 +33,21 @@ function parseDisabledProviders(raw: string): string[] {
   return out;
 }
 
+function formatProfileOptionLabel(profile: HostProfileOption): string {
+  const target = profile.model && !profile.provider.includes("/")
+    ? `${profile.provider}/${profile.model}`
+    : profile.provider;
+  return `${profile.name} (${target})`;
+}
+
 export function NextDraftSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const state = useSettings(nextDraftSettings);
+  const listProfiles = useRpc(listProfilesRpc);
   const { t } = useNextDraftI18n();
   const toast = useToast();
   const colors = theme.colors;
   const [providerInput, setProviderInput] = useState("");
+  const [profiles, setProfiles] = useState<HostProfileOption[]>([]);
 
   const syncedProviders =
     state.status === "ready" ? state.values.disabledProviders.join(", ") : "";
@@ -42,6 +55,43 @@ export function NextDraftSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   useEffect(() => {
     setProviderInput(syncedProviders);
   }, [syncedProviders]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listProfiles({})
+      .then((res) => {
+        if (!cancelled) setProfiles(res.profiles);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [listProfiles]);
+
+  const currentProfileName =
+    state.status === "ready" ? state.values.asyncProfileName.trim() || "Sol" : "Sol";
+  const currentProfileId = state.status === "ready" ? state.values.asyncProfileId : null;
+
+  const profileSelectOptions = useMemo(() => {
+    const matched =
+      profiles.find((p) => p.id === currentProfileId) ??
+      profiles.find((p) => p.name.trim().toLowerCase() === currentProfileName.toLowerCase()) ??
+      null;
+    const options = profiles.map((p) => ({
+      label: formatProfileOptionLabel(p),
+      value: p.name,
+    }));
+    if (!matched) {
+      options.unshift({
+        label: t("settingsAsyncProfileMissing", { name: currentProfileName }),
+        value: currentProfileName,
+      });
+    }
+    return {
+      options,
+      selectedValue: matched ? matched.name : currentProfileName,
+    };
+  }, [currentProfileId, currentProfileName, profiles, t]);
 
   if (state.status === "loading") {
     return (
@@ -107,6 +157,52 @@ export function NextDraftSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             value={values.localFallback}
             disabled={state.saving || !values.enabled}
             onValueChange={(localFallback) => update({ localFallback })}
+          />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={t("settingsSectionAsync")}>
+        <SettingsCard>
+          <SettingsSwitch
+            label={t("settingsAsyncEnabledLabel")}
+            hint={t("settingsAsyncEnabledHint")}
+            value={values.asyncFallbackEnabled}
+            disabled={state.saving || !values.enabled}
+            onValueChange={(asyncFallbackEnabled) => update({ asyncFallbackEnabled })}
+          />
+          <SettingsSelect
+            label={t("settingsAsyncProfileLabel")}
+            hint={t("settingsAsyncProfileHint")}
+            value={profileSelectOptions.selectedValue}
+            disabled={state.saving || !values.enabled}
+            options={profileSelectOptions.options}
+            onValueChange={(name) => {
+              const matched = profiles.find((p) => p.name === name);
+              update({
+                asyncProfileName: name,
+                asyncProfileId: matched?.id ?? null,
+              });
+            }}
+          />
+          <SettingsSelect
+            label={t("settingsAsyncThinkingLabel")}
+            hint={t("settingsAsyncThinkingHint")}
+            value={values.asyncThinkingOverride}
+            disabled={state.saving || !values.enabled}
+            options={[
+              { label: t("settingsAsyncThinkingLow"), value: "low" },
+              { label: t("settingsAsyncThinkingProfile"), value: "profile" },
+            ]}
+            onValueChange={(mode) =>
+              update({ asyncThinkingOverride: mode as NextDraftSettings["asyncThinkingOverride"] })
+            }
+          />
+          <SettingsSwitch
+            label={t("settingsShowManualEmptyLabel")}
+            hint={t("settingsShowManualEmptyHint")}
+            value={values.showManualTriggerOnEmpty}
+            disabled={state.saving || !values.enabled}
+            onValueChange={(showManualTriggerOnEmpty) => update({ showManualTriggerOnEmpty })}
           />
         </SettingsCard>
       </SettingsSection>

@@ -4,8 +4,10 @@ import { z } from "zod";
 import { isProviderDisabled } from "./prompt.ts";
 
 const messageEntry = z.object({
-  turnId: z.string().optional(),
+  seq: z.number().optional(),
+  turnId: z.string().nullish(),
   item: z.object({
+    id: z.string().optional(),
     type: z.enum(["user_message", "assistant_message"]),
     text: z.string().optional(),
     content: z.array(z.unknown()).optional(),
@@ -17,10 +19,11 @@ function messages(entries: readonly unknown[]) {
   return entries.flatMap(entry => {
     const parsed = messageEntry.safeParse(entry);
     if (!parsed.success) return [];
-    const { item, turnId } = parsed.data;
+    const { item, turnId, seq } = parsed.data;
     const text = item.text || item.content?.map(block => textBlock.safeParse(block).data?.text)
       .filter(Boolean).join("\n") || "";
-    return [{ turnId, role: item.type === "user_message" ? "user" : "assistant", text: text.trim() }];
+    const resolvedTurnId = turnId || (seq !== undefined ? `seq:${seq}` : item.id ? `item:${item.id}` : undefined);
+    return [{ turnId: resolvedTurnId, role: item.type === "user_message" ? "user" : "assistant", text: text.trim() }];
   });
 }
 
@@ -75,7 +78,7 @@ export async function readLatestTurnSnapshot(
     let entries: readonly unknown[] = [];
     try {
       const page = await paseo.agents.ref(agentId).timeline.refetch({
-        direction: "tail", limit: includeContext ? 4 : 1, wholeTurns: true,
+        direction: "tail", limit: includeContext ? 40 : 1, wholeTurns: true,
       });
       const agent = page.agent;
       if (!expectedTurnId && agent && (agent.background || agent.archivedAt ||

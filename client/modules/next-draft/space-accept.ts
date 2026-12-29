@@ -1,12 +1,12 @@
 import type { SpaceAcceptMode } from "../../../shared/modules/next-draft/settings.ts";
 
-export type PromptTransitionAction = "accept" | "dismiss-local" | "noop";
+export type PromptTransitionAction = "accept" | "noop";
 
 export interface PromptTransitionInput {
   readonly prevPrompt: string;
   readonly nextPrompt: string;
   readonly hasSuggestion: boolean;
-  readonly isIdle: boolean;
+  readonly isReady: boolean;
   readonly spaceAcceptActive: boolean;
 }
 
@@ -27,17 +27,18 @@ export function isSpaceAcceptActive(
 export function evaluatePromptTransition(
   input: PromptTransitionInput,
 ): PromptTransitionAction {
-  if (!input.hasSuggestion || !input.isIdle) {
+  if (!input.hasSuggestion || !input.isReady) {
     return "noop";
   }
   if (input.prevPrompt === input.nextPrompt) {
     return "noop";
   }
-  if (input.prevPrompt === "" && input.nextPrompt.length > 0) {
-    if (input.spaceAcceptActive && isSingleSpace(input.nextPrompt)) {
-      return "accept";
-    }
-    return "dismiss-local";
+  if (
+    input.prevPrompt === "" &&
+    input.spaceAcceptActive &&
+    isSingleSpace(input.nextPrompt)
+  ) {
+    return "accept";
   }
   return "noop";
 }

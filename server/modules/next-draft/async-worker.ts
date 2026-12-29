@@ -90,7 +90,9 @@ export class AsyncPredictionWorker {
     const helper = await paseo.agents.create({
       config: {
         provider, modeId: profile.modeId, options: profile.options,
-        thinkingOptionId: thinkingOverride === "low" ? "low" : profile.thinkingOptionId ?? undefined,
+        thinkingOptionId: thinkingOverride === "low"
+          ? (profile.thinkingOptionId ? "low" : undefined)
+          : (profile.thinkingOptionId ?? undefined),
         systemPrompt,
         toolPolicy: {
           preapproved: [], unmatched: "deny",
@@ -110,11 +112,13 @@ export class AsyncPredictionWorker {
         signal.addEventListener("abort", onAbort, { once: true });
         timer = setTimeout(() => reject(new Error("Helper timeout")), timeoutMs);
       });
-      const result = await Promise.race([helper.waitForFinish(timeoutMs), aborted]);
+      const finished = helper.waitForFinish(timeoutMs);
+      finished.catch(() => {});
+      const result = await Promise.race([finished, aborted]);
       if (result.status !== "idle") throw new Error(result.error || `Helper ${result.status}`);
-      const page = await Promise.race([
-        helper.timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true }), aborted,
-      ]);
+      const refetched = helper.timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true });
+      refetched.catch(() => {});
+      const page = await Promise.race([refetched, aborted]);
       const draft = parseAsyncModelOutput(latestAssistantMessage(page.entries));
       if (!draft) throw new Error("No valid Next Draft prediction");
       const createdAt = Date.now();

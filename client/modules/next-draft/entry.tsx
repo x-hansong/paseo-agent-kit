@@ -1,6 +1,8 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import {
   dismissSuggestionRpc,
+  runAsyncSuggestionRpc,
+  setActiveSlotRpc,
   suggestionsSubscription,
 } from "../../../shared/modules/next-draft/contracts.ts";
 import {
@@ -10,15 +12,15 @@ import {
 import { nextDraftMessages } from "./i18n.ts";
 import { NextDraftSettingsScreen } from "./settings.tsx";
 import { SuggestionClientStore } from "./store.ts";
-import { startWebInlineBridge } from "./web.ts";
+import { startWebTabBridge } from "./web.ts";
 
 export default function contribute(client: PluginClientContext) {
   const cleanups: Array<() => void> = [];
   const store = new SuggestionClientStore();
   let disposed = false;
 
-  const acceptFromHost = (agentId: string, suggestionId: string, text: string) => {
-    store.markLocalDismissed(agentId, suggestionId);
+  const acceptFromHost = (agentId: string, turnId: string, text: string) => {
+    store.markLocalDismissed(agentId, turnId);
     const composer = client.composers({ agentId })[0];
     if (composer) {
       composer.setPrompt(text);
@@ -26,35 +28,72 @@ export default function contribute(client: PluginClientContext) {
         .focus({ selection: { start: text.length, end: text.length } })
         .catch(() => {});
     }
-    void client.rpc(dismissSuggestionRpc, { agentId, turnId: suggestionId }).catch(() => {});
-    webBridge.sync();
+    void client.rpc(dismissSuggestionRpc, { agentId, turnId }).catch(() => {});
   };
 
-  const webBridge = startWebInlineBridge({
+  const dismissFromHost = (agentId: string) => {
+    const state = store.getState(agentId);
+    if (!state) return;
+    store.markLocalDismissed(agentId, state.turnId);
+    void client
+      .rpc(dismissSuggestionRpc, { agentId, turnId: state.turnId })
+      .catch(() => {});
+  };
+
+  const triggerAsyncFromHost = (agentId: string, profileName?: string) => {
+    const label =
+      profileName?.trim() || store.getSettings().asyncProfileName.trim() || "Sol";
+    store.setManualRunning(agentId, label);
+    void client
+      .rpc(runAsyncSuggestionRpc, {
+        agentId,
+        ...(profileName?.trim() ? { profileName: profileName.trim() } : {}),
+        force: true,
+      })
+      .then((res) => {
+        store.setManualRunning(agentId, null);
+        if (res.state) store.upsert(res.state);
+      })
+      .catch(() => {
+        store.setManualRunning(agentId, null);
+      });
+  };
+
+  const toggleSlotFromHost = (agentId: string) => {
+    const state = store.getState(agentId);
+    if (!state || !state.primary || !state.asyncDraft) return;
+    const nextSlot = state.activeSlot === "primary" ? "async" : "primary";
+    store.upsert({ ...state, activeSlot: nextSlot, updatedAt: Date.now() });
+    void client
+      .rpc(setActiveSlotRpc, { agentId, slot: nextSlot })
+      .then((res) => {
+        if (res.state) store.upsert(res.state);
+      })
+      .catch(() => {});
+  };
+
+  const webTabBridge = startWebTabBridge({
     getCandidate: (agentId) => {
       const settings = store.getSettings();
       if (!settings.enabled) return null;
-      const rec = store.getActive(agentId);
-      if (!rec) return null;
+      const active = store.getActiveCandidate(agentId);
+      if (!active) return null;
       const composer = client.composers({ agentId })[0];
       const promptIsEmpty = (composer?.prompt ?? "") === "";
       return {
         agentId,
-        suggestionId: rec.id,
-        text: rec.text,
+        turnId: active.state.turnId,
+        text: active.candidate.text,
         tabEnabled: settings.desktopTabAccept,
         promptIsEmpty,
-        isIdle: store.isAgentIdle(agentId),
+        isReady: store.isAgentReady(agentId),
       };
     },
     onAccept: acceptFromHost,
-    onInlineCoverageChange: (covered) => {
-      store.setInlineAgents(covered);
-    },
   });
-  cleanups.push(() => webBridge.dispose());
+  cleanups.push(() => webTabBridge.dispose());
 
-  // Subscribe to daemon-pushed suggestions stream.
+  // Subscribe to daemon-pushed state stream (live status + fallback for older hosts).
   const stopSub = client.subscribe(suggestionsSubscription, {}, (event) => {
     if (disposed) return;
     if (event.type === "snapshot") {
@@ -64,7 +103,6 @@ export default function contribute(client: PluginClientContext) {
     } else if (event.type === "clear") {
       store.clear(event.agentId);
     }
-    webBridge.sync();
   });
   cleanups.push(() => {
     if (typeof stopSub === "function") {
@@ -82,12 +120,12 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
 
-  // Prefer ChatFooterItem (>=0.21) with ComposerPillItem fallback for older clients.
+  // Prefer native ChatFooterItem (>=0.21) with ComposerPillItem fallback for older clients.
   if (typeof client.addChatFooterItem === "function") {
     cleanups.push(
       client.addChatFooterItem({
         id: "next-draft-footer",
-        Component: createNextDraftFooterComponent(store, webBridge.sync),
+        Component: createNextDraftFooterComponent(store),
       }),
     );
   } else if (typeof client.addComposerPillItem === "function") {
@@ -95,12 +133,51 @@ export default function contribute(client: PluginClientContext) {
       client.addComposerPillItem({
         id: "next-draft-pill",
         title: nextDraftMessages.message("pillLabel"),
-        Component: createNextDraftFallbackPillComponent(store, webBridge.sync),
+        Component: createNextDraftFallbackPillComponent(store),
       }),
     );
   }
 
-  // Command Center entries for explicit keyboard / palette acceptance or dismissal.
+  // Native Paseo actions (guard for >=0.18.0 client compatibility).
+  if (typeof client.addAction === "function") {
+    cleanups.push(
+      client.addAction({
+        id: "next-draft-accept-action",
+        title: nextDraftMessages.message("commandAcceptTitle"),
+        icon: "Sparkles",
+        context: "agent",
+        run({ agent }) {
+          const active = store.getActiveCandidate(agent.id);
+          if (!active) return;
+          acceptFromHost(agent.id, active.state.turnId, active.candidate.text);
+        },
+      }),
+    );
+    cleanups.push(
+      client.addAction({
+        id: "next-draft-run-async-action",
+        title: nextDraftMessages.message("commandRunAsyncTitle"),
+        icon: "RefreshCw",
+        context: "agent",
+        run({ agent }) {
+          triggerAsyncFromHost(agent.id);
+        },
+      }),
+    );
+    cleanups.push(
+      client.addAction({
+        id: "next-draft-toggle-slot-action",
+        title: nextDraftMessages.message("commandToggleSlotTitle"),
+        icon: "ArrowLeftRight",
+        context: "agent",
+        run({ agent }) {
+          toggleSlotFromHost(agent.id);
+        },
+      }),
+    );
+  }
+
+  // Command Center entries for explicit keyboard / palette usage.
   cleanups.push(
     client.addCommandCenterItem({
       id: "next-draft-accept",
@@ -109,9 +186,22 @@ export default function contribute(client: PluginClientContext) {
       keywords: ["next", "draft", "predict", "complete", "tab", "space", "预测", "补全"],
       context: "agent",
       onSelect({ agent }) {
-        const rec = store.getActive(agent.id);
-        if (!rec) return;
-        acceptFromHost(agent.id, rec.id, rec.text);
+        const active = store.getActiveCandidate(agent.id);
+        if (!active) return;
+        acceptFromHost(agent.id, active.state.turnId, active.candidate.text);
+      },
+    }),
+  );
+
+  cleanups.push(
+    client.addCommandCenterItem({
+      id: "next-draft-run-async",
+      title: nextDraftMessages.message("commandRunAsyncTitle"),
+      icon: "RefreshCw",
+      keywords: ["next", "draft", "predict", "sol", "profile", "compare", "预测", "对比"],
+      context: "agent",
+      onSelect({ agent }) {
+        triggerAsyncFromHost(agent.id);
       },
     }),
   );
@@ -124,13 +214,20 @@ export default function contribute(client: PluginClientContext) {
       keywords: ["next", "draft", "dismiss", "clear", "忽略", "清除"],
       context: "agent",
       onSelect({ agent }) {
-        const rec = store.getActive(agent.id);
-        if (!rec) return;
-        store.markLocalDismissed(agent.id, rec.id);
-        void client
-          .rpc(dismissSuggestionRpc, { agentId: agent.id, turnId: rec.id })
-          .catch(() => {});
-        webBridge.sync();
+        dismissFromHost(agent.id);
+      },
+    }),
+  );
+
+  // Slash command: /nd-predict [profileName] for ad-hoc comparison on any existing conversation.
+  cleanups.push(
+    client.addSlashCommand({
+      name: "nd-predict",
+      description: nextDraftMessages.message("slashPredictDescription"),
+      argumentHint: "[profileName]",
+      context: "agent",
+      onSubmit({ args, agent }) {
+        triggerAsyncFromHost(agent.id, args.trim() || undefined);
       },
     }),
   );

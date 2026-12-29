@@ -4,7 +4,7 @@ Modular host plugin for Paseo bundling four agent productivity modules behind sc
 
 - **Agent Policies** (`agent-policies`): Conditional `agent.open.before` behavioral policy injection, server-side Profile expansion, local per-host overrides, and `/policies` mid-session attachments.
 - **Reference Fork** (`ref-fork`): Cross-model conversation turn forking (`/rfork`, per-turn action bar, `file-only` or lazy `parent_memory` tool mode).
-- **Next Draft** (`next-draft`): Zero-overhead predictive next-message completion via hidden inline tags, desktop `Tab` accept, and mobile `Space` / footer accept.
+- **Next Draft** (`next-draft`): Two-stage predictive next-message completion combining zero-overhead inline tags, local numbered-choice fallback, async Paseo Profile prediction (default `Sol`), persistent dual-slot metadata storage, side-by-side comparison UI, `/nd-predict [profile]`, desktop `Tab`, and mobile `Space` accept.
 - **Conversation Exporter** (`exporter`, vendored from `sgoley/paseo-exporter`): Export conversations as Markdown or JSON to clipboard or host folders (`/export` and composer pill).
 
 ## Architecture
