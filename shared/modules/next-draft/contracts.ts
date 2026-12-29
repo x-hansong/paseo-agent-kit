@@ -3,6 +3,24 @@ import { z } from "zod";
 
 export const SUGGESTION_TAG_LABEL = "paseo-next";
 export const NEXT_DRAFT_METADATA_KEY = "nextDraft.state";
+export const PARENT_AGENT_ID_LABEL = "paseo.parent-agent-id";
+
+export function isChildAgent(
+  agent:
+    | {
+        readonly parentAgentId?: string | null;
+        readonly labels?: Readonly<Record<string, string>> | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!agent) return false;
+  if (typeof agent.parentAgentId === "string" && agent.parentAgentId.trim().length > 0) {
+    return true;
+  }
+  const parentLabel = agent.labels?.[PARENT_AGENT_ID_LABEL];
+  return typeof parentLabel === "string" && parentLabel.trim().length > 0;
+}
 
 export const draftSourceSchema = z.enum(["inline-tag", "local-fallback", "async-profile"]);
 export type DraftSource = z.infer<typeof draftSourceSchema>;

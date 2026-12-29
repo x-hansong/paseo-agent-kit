@@ -14,6 +14,7 @@ import {
   dismissSuggestionRpc,
   ensureSuggestionRpc,
   getActiveCandidate,
+  isChildAgent,
   runAsyncSuggestionRpc,
   setActiveSlotRpc,
   type DraftCandidate,
@@ -48,6 +49,7 @@ function useSuggestionController({
   const streamState = useStreamDraftState(store, agentId);
   const manualRunningProfile = useManualRunningProfile(store, agentId);
   const agentStatus = useAgent(agentId, (agent) => agent.status);
+  const isChild = useAgent(agentId, (agent) => isChildAgent(agent)) === true;
   const rawMetadata = useAgent(agentId, (agent) => agent.metadata?.[NEXT_DRAFT_METADATA_KEY]);
   const isReady = agentStatus === "idle" || agentStatus === "closed";
   const [composer] = useComposers({ agentId });
@@ -92,7 +94,7 @@ function useSuggestionController({
 
   // Recover legacy/cold conversations on demand (Stage 1 only; zero extra tokens).
   useEffect(() => {
-    if (!settings.enabled || !isReady || state) return;
+    if (!settings.enabled || !isReady || isChild || state) return;
     if (!store.markEnsured(agentId)) return;
     let cancelled = false;
     void ensureRpc({ agentId })
@@ -105,7 +107,7 @@ function useSuggestionController({
     return () => {
       cancelled = true;
     };
-  }, [agentId, ensureRpc, isReady, settings.enabled, state, store]);
+  }, [agentId, ensureRpc, isChild, isReady, settings.enabled, state, store]);
 
   const acceptText = useCallback(
     (text: string, turnId: string) => {
@@ -200,6 +202,7 @@ function useSuggestionController({
   return {
     state,
     activeCandidate,
+    isChild,
     isDismissed,
     isReady,
     isAsyncRunning,
@@ -471,6 +474,7 @@ export function createNextDraftFooterComponent(store: SuggestionClientStore) {
     const { t } = useNextDraftI18n();
     const {
       state,
+      isChild,
       isDismissed,
       isReady,
       isAsyncRunning,
@@ -691,7 +695,7 @@ export function createNextDraftFooterComponent(store: SuggestionClientStore) {
     }
 
     // Case 4: Existing conversation has no draft yet — show subtle manual trigger pill.
-    if (settings.showManualTriggerOnEmpty && !isDismissed) {
+    if (settings.showManualTriggerOnEmpty && !isDismissed && !isChild) {
       return (
         <View style={{ marginTop: 8, flexDirection: "row", alignItems: "center" }}>
           <Pressable

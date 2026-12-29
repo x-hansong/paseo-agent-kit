@@ -95,6 +95,7 @@ function host() {
     profiles: [sol, other],
     entries: [message('Fix CI', 't', 'user_message'), message('The build failed.')],
     status: 'idle',
+    labels: {} as Record<string, string>,
     output: '{"primary":"Show the failure","alternatives":["Retry CI"]}',
     timeline: async () => controls.entries,
     wait: async (_id: number, _timeout: number) => ({ status: 'idle' }),
@@ -110,7 +111,7 @@ function host() {
         setMetadata: (patch: object) => controls.write(patch),
         timeline: { refetch: async (opts: unknown) => {
           fetches.push(opts);
-          return { entries: await controls.timeline(), agent: { status: controls.status, provider: 'pi' } };
+          return { entries: await controls.timeline(), agent: { status: controls.status, provider: 'pi', labels: controls.labels } };
         } },
       }),
       create: async (options: Create) => {
@@ -560,4 +561,48 @@ test('client space-accept never permanently dismisses on typing and metadata mer
   const newer = { ...older, updatedAt: 200, asyncStatus: 'running' as const };
   assert.equal(mergeDraftStates(older, newer)?.updatedAt, 200);
   assert.equal(mergeDraftStates(newer, older)?.updatedAt, 200);
+});
+
+test('Paseo child agents skip prompt injection, auto prediction, and auto ensure while manual run still works', async t => {
+  const p = pipeline(t);
+  const openBase = {
+    background: false,
+    provider: 'pi',
+    capabilities: { appendSystemPrompt: true },
+    appendSystemPrompt: ['existing'],
+  };
+  // Delegated child agent skips system prompt injection; peer agent (e.g. ref-fork) still receives it.
+  assert.equal(
+    await p.invoke('agent.open.before', { request: { ...openBase, labels: { 'paseo.parent-agent-id': 'parent-1' } } }),
+    undefined,
+  );
+  const peerOpen = await p.invoke('agent.open.before', {
+    request: { ...openBase, labels: { 'paseo-ref-fork.forked': 'true' } },
+  }) as { appendSystemPrompt?: string[] } | undefined;
+  assert.equal(peerOpen?.appendSystemPrompt?.length, 2);
+
+  // agent.turn.after skips immediately when parentAgentId is present on the hook payload.
+  await p.invoke('agent.turn.after', {
+    agent: { ...p.agent, parentAgentId: 'parent-1' },
+    turnId: 't-child',
+    outcome: { kind: 'completed' },
+  });
+  assert.equal(p.fetches.length, 0);
+  assert.equal(p.created.length, 0);
+  assert.equal(await p.get(), null);
+
+  // Older daemon fallback: parentAgentId absent on hook payload, but timeline snapshot carries paseo.parent-agent-id.
+  p.controls.labels = { 'paseo.parent-agent-id': 'parent-1' };
+  await p.after('t-legacy-child');
+  assert.equal(p.fetches.length, 1);
+  assert.equal(p.created.length, 0);
+  assert.equal(await p.get(), null);
+
+  // Auto ensure skips child agents, while explicit manual /nd-predict still works on demand.
+  assert.equal((await p.rpc(ensureSuggestionRpc)).state, null);
+  assert.equal(p.created.length, 0);
+  const manual = await p.rpc(runAsyncSuggestionRpc, { agentId: 'a', force: true });
+  assert.equal(manual.started, true);
+  assert.equal(manual.state?.asyncDraft?.text, 'Show the failure');
+  assert.equal(p.created.length, 1);
 });

@@ -1,3 +1,4 @@
+import { isChildAgent } from "../../../shared/modules/next-draft/contracts.ts";
 import type { NextDraftSettings } from "../../../shared/modules/next-draft/settings.ts";
 
 export const NEXT_DRAFT_SYSTEM_INSTRUCTION = `After a completed reply, switch to the developer's perspective and predict what they would type next, appending one invisible CommonMark reference after a blank line:
@@ -15,10 +16,17 @@ export function isProviderDisabled(provider: string, disabledProviders: readonly
 }
 
 export function shouldInjectPrompt(
-  request: { background: boolean; provider: string; capabilities: { appendSystemPrompt: boolean } },
+  request: {
+    background: boolean;
+    provider: string;
+    capabilities: { appendSystemPrompt: boolean };
+    parentAgentId?: string | null;
+    labels?: Readonly<Record<string, string>> | null;
+  },
   settings: NextDraftSettings,
 ): boolean {
   return settings.enabled && settings.injectPrompt && !request.background &&
+    !isChildAgent(request) &&
     request.capabilities.appendSystemPrompt &&
     !isProviderDisabled(request.provider, settings.disabledProviders);
 }

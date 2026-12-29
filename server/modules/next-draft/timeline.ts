@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { PluginHookContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
+import { isChildAgent } from "../../../shared/modules/next-draft/contracts.ts";
 import { isProviderDisabled } from "./prompt.ts";
 
 const messageEntry = z.object({
@@ -70,8 +71,8 @@ export function buildAsyncContext(entries: readonly unknown[], maxChars = 6000):
 
 export async function readLatestTurnSnapshot(
   paseo: PluginHookContext["paseo"], agentId: string, expectedTurnId?: string,
-  { retryDelayMs = 300, includeContext = false, disabledProviders = [] }: {
-    retryDelayMs?: number; includeContext?: boolean; disabledProviders?: readonly string[];
+  { retryDelayMs = 300, includeContext = false, disabledProviders = [], skipChildAgents = false }: {
+    retryDelayMs?: number; includeContext?: boolean; disabledProviders?: readonly string[]; skipChildAgents?: boolean;
   } = {},
 ) {
   async function fetch() {
@@ -81,6 +82,9 @@ export async function readLatestTurnSnapshot(
         direction: "tail", limit: includeContext ? 40 : 1, wholeTurns: true,
       });
       const agent = page.agent;
+      if (skipChildAgents && agent && isChildAgent(agent)) {
+        return { turnId: null, assistantText: "", recentContext: "" };
+      }
       if (!expectedTurnId && agent && (agent.background || agent.archivedAt ||
           (agent.status !== "idle" && agent.status !== "closed") || isProviderDisabled(agent.provider, disabledProviders))) {
         return { turnId: null, assistantText: "", recentContext: "" };
@@ -94,7 +98,7 @@ export async function readLatestTurnSnapshot(
     return { turnId, assistantText: assistantText(rows, turnId), recentContext: contextFor(rows) };
   }
   const snapshot = await fetch();
-  if (!expectedTurnId || snapshot.assistantText) return snapshot;
+  if (!expectedTurnId || !snapshot.turnId || snapshot.assistantText) return snapshot;
   await delay(retryDelayMs);
   return fetch();
 }

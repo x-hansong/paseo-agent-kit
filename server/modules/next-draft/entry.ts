@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type { PluginHookContext, PluginServerContext } from "@getpaseo/plugin/server";
 import {
-  dismissSuggestionRpc, ensureSuggestionRpc, getSuggestionRpc, hostProfileOptionSchema, listProfilesRpc,
+  dismissSuggestionRpc, ensureSuggestionRpc, getSuggestionRpc, hostProfileOptionSchema, isChildAgent, listProfilesRpc,
   runAsyncSuggestionRpc, setActiveSlotRpc, suggestionsSubscription, type NextDraftAgentState,
 } from "../../../shared/modules/next-draft/contracts.ts";
 import { DEFAULT_NEXT_DRAFT_SETTINGS, nextDraftSettings, type NextDraftSettings } from "../../../shared/modules/next-draft/settings.ts";
@@ -137,7 +137,9 @@ export default function contribute(server: PluginServerContext & { dataDir?: str
       if (!settings.enabled || !current()) return { state: store.get(agentId), started: false };
       const [snapshot] = await Promise.all([
         readLatestTurnSnapshot(paseo, agentId, undefined, {
-          includeContext: runAsync, disabledProviders: runAsync ? [] : settings.disabledProviders,
+          includeContext: runAsync,
+          disabledProviders: runAsync ? [] : settings.disabledProviders,
+          skipChildAgents: !runAsync,
         }),
         store.readPersistedOrMetadata(agentId, paseo),
       ]);
@@ -210,7 +212,7 @@ export default function contribute(server: PluginServerContext & { dataDir?: str
 
   const removers = [
     server.addHook("agent.open.before", async ({ request }) => {
-      if (request.background || request.labels?.["paseo.nextDraft.helper"] === "true") return;
+      if (request.background || request.labels?.["paseo.nextDraft.helper"] === "true" || isChildAgent(request)) return;
       if (!shouldInjectPrompt(request, await readSettings())) return;
       return {
         ...request,
@@ -220,7 +222,7 @@ export default function contribute(server: PluginServerContext & { dataDir?: str
     server.addHook("agent.turn.before", async ({ agent }, { paseo }) => invalidate(agent.id, paseo)),
     server.addHook("agent.archive.after", async ({ agent }, { paseo }) => invalidate(agent.id, paseo)),
     server.addHook("agent.turn.after", async ({ agent, turnId, outcome }, { paseo }) => {
-      if (agent.background || outcome.kind !== "completed" || !turnId) return;
+      if (agent.background || isChildAgent(agent) || outcome.kind !== "completed" || !turnId) return;
       const agentId = agent.id;
       if (pending.get(agentId)?.turnId === turnId) return;
       if (store.get(agentId)?.turnId !== turnId) {
@@ -230,8 +232,9 @@ export default function contribute(server: PluginServerContext & { dataDir?: str
       await duringTurn(agentId, async current => {
         const settings = await readSettings();
         if (!current() || !settings.enabled || isProviderDisabled(agent.provider, settings.disabledProviders)) return;
-        const { assistantText } = await readLatestTurnSnapshot(paseo, agentId, turnId);
-        if (!current()) return;
+        const snapshot = await readLatestTurnSnapshot(paseo, agentId, turnId, { skipChildAgents: true });
+        if (!current() || !snapshot.turnId) return;
+        const { assistantText } = snapshot;
         const state = stageOne(agentId, turnId, assistantText, settings);
         const existing = store.get(agentId);
         if (existing?.turnId !== turnId) await store.upsert(state, paseo);
