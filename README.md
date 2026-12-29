@@ -1,11 +1,12 @@
 # paseo-agent-kit
 
-Modular host plugin for Paseo bundling four agent productivity modules behind scoped runtime isolation, hot toggles, and static contract gates:
+Modular host plugin for Paseo bundling five agent productivity modules behind scoped runtime isolation, hot toggles, and static contract gates:
 
 - **Agent Policies** (`agent-policies`): Conditional `agent.open.before` behavioral policy injection, server-side Profile expansion, local per-host overrides, and `/policies` mid-session attachments.
 - **Reference Fork** (`ref-fork`): Cross-model conversation turn forking (`/rfork`, per-turn action bar, `file-only` or lazy `parent_memory` tool mode).
 - **Next Draft** (`next-draft`): Two-stage predictive next-message completion combining zero-overhead inline tags, local numbered-choice fallback, async Paseo Profile prediction (default `Sol`), persistent dual-slot metadata storage, side-by-side comparison UI, `/nd-predict [profile]`, desktop `Tab`, and mobile `Space` accept.
 - **Conversation Exporter** (`exporter`, vendored from `sgoley/paseo-exporter`): Export conversations as Markdown or JSON to clipboard or host folders (`/export` and composer pill).
+- **Prompt Manager** (`prompt-manager`, vendored from `yannelli/paseo-prompt-manager`): Markdown prompt library with template variables, version history, imports, optional Git sync, `/prompts`, `/prompt <id>`, composer pill, and attachment source (reads `~/.config/paseo/prompt-manager.json` directly with zero migration).
 
 ## Architecture
 

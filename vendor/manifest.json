@@ -18,6 +18,17 @@
           "replacement": "type FormProps = Pick<PluginAgentPanelProps, \"theme\" | \"host\" | \"layout\" | \"workspaceId\" | \"agentId\" | \"context\"> & { popover?: boolean; onOpenPreview?: () => void };"
         }
       ]
+    },
+    {
+      "id": "prompt-manager",
+      "upstream": "https://github.com/yannelli/paseo-prompt-manager.git",
+      "registryId": "yannelli/prompt-manager",
+      "commit": "74d00cada28c88dc5de7f43de4f85ddfab2cd9b4",
+      "license": "MIT",
+      "vendorDir": "vendor/prompt-manager",
+      "entryServer": "index.server.ts",
+      "entryClient": "index.client.tsx",
+      "replacements": []
     }
   ]
 }

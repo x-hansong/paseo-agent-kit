@@ -1,9 +1,9 @@
 {
   "name": "paseo-agent-kit",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Modular host plugin for Paseo bundling Agent Policies, Reference Fork, Next Draft, and Conversation Exporter.",
+  "description": "Modular host plugin for Paseo bundling Agent Policies, Reference Fork, Next Draft, Conversation Exporter, and Prompt Manager.",
   "license": "MIT",
   "repository": {
     "type": "git",

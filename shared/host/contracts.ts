@@ -58,6 +58,17 @@ export const KIT_MODULES_META: readonly KitModuleMeta[] = [
     origin: "third-party",
     defaultEnabled: true,
   },
+  {
+    id: "prompt-manager",
+    title: "Prompt Manager",
+    titleZhCN: "提示词管理",
+    description:
+      "Markdown prompt library with template variables, version history, imports, and optional Git sync (vendored yannelli/paseo-prompt-manager).",
+    descriptionZhCN: "Markdown 提示词库，支持模板变量、历史版本、导入与可选 Git 同步（集成自 paseo-prompt-manager）。",
+    icon: "NotebookPen",
+    origin: "third-party",
+    defaultEnabled: true,
+  },
 ] as const;
 
 export const KIT_MODULES_BY_ID: ReadonlyMap<string, KitModuleMeta> = new Map(
@@ -102,7 +113,7 @@ export const kitSetModuleEnabledRpc = defineRpc({
   }),
 });
 
-export const KIT_BUNDLE_VERSION = "0.2.2";
+export const KIT_BUNDLE_VERSION = "0.3.0";
 
 export const kitClientDiagInputSchema = z.object({
   version: z.string(),

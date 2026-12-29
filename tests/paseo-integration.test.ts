@@ -74,12 +74,25 @@ test('real Paseo compiler, PluginRuntime, open hook and live Next Draft toggles'
     const invoke = (name: string, input = {}) => runtime.invoke(id, name, input);
     const status = async () => kitStateSnapshotSchema.parse(await invoke('kit.status'));
     const initial = await status();
-    assert.deepEqual(initial.modules.map(m => m.id), ['agent-policies', 'ref-fork', 'next-draft', 'exporter']);
+    assert.deepEqual(initial.modules.map(m => m.id), ['agent-policies', 'ref-fork', 'next-draft', 'exporter', 'prompt-manager']);
     for (const m of initial.modules) {
       assert.equal(m.status, 'running', m.error ?? m.id);
       assert.equal(m.dataDir, join(home, 'data', id, 'modules', m.id));
     }
     assert.equal((await invoke('settings.export-defaults.read')).status, 'ready');
+    const savedPrompt = await invoke('prompts.save', {
+      name: 'Smoke Review',
+      content: '# Smoke Review\n\nReview {{target}} carefully.',
+      revision: null,
+    });
+    assert.equal(savedPrompt.id, 'smoke-review');
+    assert.equal((await invoke('prompts.list', {})).length, 1);
+    assert.equal((await invoke('kit.set-module-enabled', { moduleId: 'prompt-manager', enabled: false })).status, 'disabled');
+    await assert.rejects(() => invoke('prompts.list', {}), /disabled/);
+    assert.equal((await invoke('kit.set-module-enabled', { moduleId: 'prompt-manager', enabled: true })).status, 'running');
+    const restoredPrompt = await invoke('prompts.read', { id: 'smoke-review' });
+    assert.equal(restoredPrompt.title, 'Smoke Review');
+    assert.match(restoredPrompt.content, /Review \{\{target\}\} carefully\./);
     assert(runtime.hasHook('agent.open.before'));
     const stream = () => runtime.startSubscription(id, 'next-draft.stream', {});
     const subscription = stream();

@@ -7,10 +7,12 @@ import * as draft from "../../shared/modules/next-draft/contracts.ts";
 import { nextDraftSettings } from "../../shared/modules/next-draft/settings.ts";
 import { exportSession, saveExport } from "../../shared/modules/exporter/export.ts";
 import { preferences } from "../../shared/modules/exporter/preferences.ts";
+import * as promptManager from "../../shared/modules/prompt-manager/prompts.ts";
 import contributePolicies from "../modules/agent-policies/entry.ts";
 import contributeFork from "../modules/ref-fork/entry.ts";
 import contributeDraft from "../modules/next-draft/entry.ts";
 import contributeExporter from "../modules/exporter/entry.ts";
+import contributePromptManager from "../modules/prompt-manager/entry.ts";
 import type { KitServerModule } from "./types.ts";
 
 function metadata(id: string) {
@@ -57,5 +59,20 @@ export const SERVER_MODULES: readonly KitServerModule[] = [
     meta: metadata("exporter"),
     contributeServer: contributeExporter,
     predeclaredContracts: { settings: [preferences], rpcs: [exportSession, saveExport] },
+  },
+  {
+    meta: metadata("prompt-manager"),
+    contributeServer: contributePromptManager,
+    predeclaredContracts: {
+      rpcs: [
+        promptManager.getSettings, promptManager.saveSettings,
+        promptManager.listPrompts, promptManager.listFolders, promptManager.createFolder,
+        promptManager.readPrompt, promptManager.savePrompt, promptManager.importPrompts,
+        promptManager.archivePrompt, promptManager.listVersions, promptManager.readVersion,
+        promptManager.restoreVersion, promptManager.getGitStatus, promptManager.initGit,
+        promptManager.syncGit, promptManager.getSyncState, promptManager.openSync,
+        promptManager.searchPrompts,
+      ],
+    },
   },
 ];

@@ -2,6 +2,7 @@ import { KIT_MODULES_BY_ID } from "../../shared/host/contracts.ts";
 import contributeAgentPoliciesClient from "../modules/agent-policies/entry.tsx";
 import contributeExporterClient from "../modules/exporter/entry.tsx";
 import contributeNextDraftClient from "../modules/next-draft/entry.tsx";
+import contributePromptManagerClient from "../modules/prompt-manager/entry.tsx";
 import contributeRefForkClient from "../modules/ref-fork/entry.tsx";
 import type { KitClientModule } from "./types.ts";
 
@@ -27,5 +28,9 @@ export const CLIENT_MODULES: readonly KitClientModule[] = [
   {
     meta: requireMeta("exporter"),
     contributeClient: contributeExporterClient,
+  },
+  {
+    meta: requireMeta("prompt-manager"),
+    contributeClient: contributePromptManagerClient,
   },
 ];
