@@ -1,0 +1,15 @@
+{
+  "id": "paseo-agent-kit",
+  "name": "Agent Kit",
+  "description": "Modular host plugin bundling Agent Policies, Reference Fork, Next Draft, and Conversation Exporter with per-module isolation and hot toggles.",
+  "translations": {
+    "zh-CN": {
+      "name": "Agent 工具箱",
+      "description": "模块化宿主插件，集成 Agent 策略注入、引用分叉、预测补全与对话导出，支持单模块故障隔离与热开关。"
+    }
+  },
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.18.0"
+  }
+}
