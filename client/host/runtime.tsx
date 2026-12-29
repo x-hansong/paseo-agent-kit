@@ -244,7 +244,7 @@ export function createScopedClientContext(
     "addWorkspaceRowBadgeItem",
   ] as const;
 
-  for (const method of optionalComponentMethods) {
+  optionalComponentMethods.forEach((method) => {
     const raw = (root as unknown as Record<string, unknown>)[method];
     if (typeof raw === "function") {
       scoped[method] = (c: any) =>
@@ -257,7 +257,7 @@ export function createScopedClientContext(
     } else {
       delete scoped[method];
     }
-  }
+  });
 
   const optionalPlainMethods = [
     "addAction",
@@ -267,14 +267,14 @@ export function createScopedClientContext(
     "addTimelineTransformer",
   ] as const;
 
-  for (const method of optionalPlainMethods) {
+  optionalPlainMethods.forEach((method) => {
     const raw = (root as unknown as Record<string, unknown>)[method];
     if (typeof raw === "function") {
       scoped[method] = (c: any) => track((raw as (arg: any) => () => void).call(root, c));
     } else {
       delete scoped[method];
     }
-  }
+  });
 
   return scoped as unknown as PluginClientContext;
 }

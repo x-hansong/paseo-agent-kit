@@ -131,6 +131,20 @@ export function audit(root) {
         if (moduleId(file) && target && target !== moduleId(file)) fail(spec, `cross-module import ${name}`);
       }
       if (native) {
+        if ((ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isForStatement(node)) &&
+            node.statement) {
+          let hasClosure = false;
+          const scanBody = (child) => {
+            if (hasClosure) return;
+            if (ts.isArrowFunction(child) || ts.isFunctionExpression(child)) {
+              hasClosure = true;
+              return;
+            }
+            ts.forEachChild(child, scanBody);
+          };
+          scanBody(node.statement);
+          if (hasClosure) fail(node, 'Hermes-unsafe closure inside for loop (use .forEach)');
+        }
         if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
             ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text)) fail(node, 'HTML JSX');
         if (ts.isJsxAttribute(node) && ['className', 'onClick'].includes(node.name.text)) fail(node, 'DOM attribute');

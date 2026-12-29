@@ -102,7 +102,7 @@ export const kitSetModuleEnabledRpc = defineRpc({
   }),
 });
 
-export const KIT_BUNDLE_VERSION = "0.2.1";
+export const KIT_BUNDLE_VERSION = "0.2.2";
 
 export const kitClientDiagInputSchema = z.object({
   version: z.string(),

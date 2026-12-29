@@ -24,6 +24,7 @@ test('audit reports both claimants, resolves imported constants and rejects boun
     defineRpc({name: ID}); defineSettings({id:'foo'});
     client.addTimelineRenderer({kind:ID, version:1});
     const html = <div onClick={() => window.close()}/>;
+    for (const m of ['a', 'b']) { const f = () => m; void f; }
     const msgs = defineTranslations({resources:{en:{ok:'{{n}}'},'zh-cn':{ok:'oops'}}});
     msgs.message('ok'); t('other');`);
   put('client/modules/b/file.ts', `defineSubscription({name:'settings.foo.write'});
@@ -41,6 +42,7 @@ test('audit reports both claimants, resolves imported constants and rejects boun
   for (const reason of ['duplicate method:collision', 'duplicate defineSettings:foo', 'duplicate addSlashCommand:run',
     'duplicate method:settings.foo.write', 'duplicate addTimelineRenderer:collision/1', 'cross-module import',
     'client import node:fs', 'client import ../../../server', 'HTML JSX', 'DOM attribute', 'DOM global window',
+    'Hermes-unsafe closure inside for loop',
     'missing predeclaredContracts', 'translation params', 'unknown translation other', 'non-canonical locale', 'placeholder mismatch']) {
     assert(errors.some(e => e.includes(reason)), `${reason}\n${errors.join('\n')}`);
   }

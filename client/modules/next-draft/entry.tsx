@@ -1,9 +1,4 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { Platform } from "react-native";
-import {
-  KIT_BUNDLE_VERSION,
-  kitReportClientDiagRpc,
-} from "../../../shared/host/contracts.ts";
 import {
   dismissSuggestionRpc,
   runAsyncSuggestionRpc,
@@ -116,63 +111,36 @@ export default function contribute(client: PluginClientContext) {
   });
 
   // Register Settings screen under Settings -> Plugins (keep sidebar minimal).
-  try {
-    cleanups.push(
-      client.addSettingsScreen({
-        id: "next-draft-settings",
-        title: nextDraftMessages.message("pluginTitle"),
-        icon: "Sparkles",
-        Component: NextDraftSettingsScreen,
-      }),
-    );
-  } catch (err) {
-    const msg = err instanceof Error ? `${err.message} | ${String(err.stack ?? "").slice(0, 180)}` : String(err);
-    throw new Error(`[step:addSettingsScreen] ${msg}`);
-  }
+  cleanups.push(
+    client.addSettingsScreen({
+      id: "next-draft-settings",
+      title: nextDraftMessages.message("pluginTitle"),
+      icon: "Sparkles",
+      Component: NextDraftSettingsScreen,
+    }),
+  );
 
   // Prefer native ChatFooterItem (>=0.21) with ComposerPillItem fallback for older clients.
-  try {
-    if (typeof client.addChatFooterItem === "function") {
-      cleanups.push(
-        client.addChatFooterItem({
-          id: "next-draft-footer",
-          Component: createNextDraftFooterComponent(store),
-        }),
-      );
-    } else if (typeof client.addComposerPillItem === "function") {
-      cleanups.push(
-        client.addComposerPillItem({
-          id: "next-draft-pill",
-          title: nextDraftMessages.message("pillLabel"),
-          Component: createNextDraftFallbackPillComponent(store),
-        }),
-      );
-    }
-  } catch (err) {
-    const msg = err instanceof Error ? `${err.message} | ${String(err.stack ?? "").slice(0, 180)}` : String(err);
-    throw new Error(`[step:addChatFooterItem] ${msg}`);
+  if (typeof client.addChatFooterItem === "function") {
+    cleanups.push(
+      client.addChatFooterItem({
+        id: "next-draft-footer",
+        Component: createNextDraftFooterComponent(store),
+      }),
+    );
+  } else if (typeof client.addComposerPillItem === "function") {
+    cleanups.push(
+      client.addComposerPillItem({
+        id: "next-draft-pill",
+        title: nextDraftMessages.message("pillLabel"),
+        Component: createNextDraftFallbackPillComponent(store),
+      }),
+    );
   }
-
-  const safeRegister = (label: string, register: () => () => void) => {
-    try {
-      cleanups.push(register());
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[paseo-agent-kit][next-draft] ${label} failed`, err);
-      void client
-        .rpc(kitReportClientDiagRpc, {
-          version: KIT_BUNDLE_VERSION,
-          platform: Platform.OS,
-          phase: "boot",
-          detail: `next-draft:${label}:${msg}`,
-        })
-        .catch(() => {});
-    }
-  };
 
   // Native Paseo actions (guard for >=0.18.0 client compatibility).
   if (typeof client.addAction === "function") {
-    safeRegister("addAction:accept", () =>
+    cleanups.push(
       client.addAction({
         id: "next-draft-accept-action",
         title: nextDraftMessages.message("commandAcceptTitle"),
@@ -185,7 +153,7 @@ export default function contribute(client: PluginClientContext) {
         },
       }),
     );
-    safeRegister("addAction:run-async", () =>
+    cleanups.push(
       client.addAction({
         id: "next-draft-run-async-action",
         title: nextDraftMessages.message("commandRunAsyncTitle"),
@@ -196,7 +164,7 @@ export default function contribute(client: PluginClientContext) {
         },
       }),
     );
-    safeRegister("addAction:toggle-slot", () =>
+    cleanups.push(
       client.addAction({
         id: "next-draft-toggle-slot-action",
         title: nextDraftMessages.message("commandToggleSlotTitle"),
@@ -210,7 +178,7 @@ export default function contribute(client: PluginClientContext) {
   }
 
   // Command Center entries for explicit keyboard / palette usage.
-  safeRegister("addCommandCenterItem:accept", () =>
+  cleanups.push(
     client.addCommandCenterItem({
       id: "next-draft-accept",
       title: nextDraftMessages.message("commandAcceptTitle"),
@@ -225,7 +193,7 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
 
-  safeRegister("addCommandCenterItem:run-async", () =>
+  cleanups.push(
     client.addCommandCenterItem({
       id: "next-draft-run-async",
       title: nextDraftMessages.message("commandRunAsyncTitle"),
@@ -238,7 +206,7 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
 
-  safeRegister("addCommandCenterItem:dismiss", () =>
+  cleanups.push(
     client.addCommandCenterItem({
       id: "next-draft-dismiss",
       title: nextDraftMessages.message("commandDismissTitle"),
@@ -252,7 +220,7 @@ export default function contribute(client: PluginClientContext) {
   );
 
   // Slash command: /nd-predict [profileName] for ad-hoc comparison on any existing conversation.
-  safeRegister("addSlashCommand:nd-predict", () =>
+  cleanups.push(
     client.addSlashCommand({
       name: "nd-predict",
       description: nextDraftMessages.message("slashPredictDescription"),
