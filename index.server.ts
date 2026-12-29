@@ -1,6 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { SERVER_MODULES } from "./server/host/registry.ts";
+import { runServerHost } from "./server/host/runtime.ts";
 
-// Baseline scaffold stub; replaced by server/host/runtime.ts + registry.ts.
-export default function contribute(_server: PluginServerContext) {
-  return () => {};
+export default function contribute(server: PluginServerContext) {
+  return runServerHost(server, SERVER_MODULES);
 }
