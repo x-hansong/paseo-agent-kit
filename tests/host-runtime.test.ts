@@ -6,6 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 import type { AgentToolDefinition, PluginServerContext, PluginSessionOpenRequest } from '@getpaseo/plugin/server';
 import { runServerHost } from '../server/host/runtime.ts';
+import { SERVER_MODULES } from '../server/host/registry.ts';
 import type { KitServerModule } from '../server/host/types.ts';
 import { KIT_MODULES_META, kitHostSettingsSchema } from '../shared/host/contracts.ts';
 import { kitStateSnapshotSchema } from '../shared/host/types.ts';
@@ -154,13 +155,30 @@ for (const kind of ['Tool', 'MCP']) {
   });
 }
 
+test('Next Draft predeclares all six RPCs and its stream with workspace permissions', () => {
+  const contracts = SERVER_MODULES.find(module => module.meta.id === 'next-draft')?.predeclaredContracts;
+  assert(contracts?.rpcs && contracts.subscriptions);
+  const permissions = [...contracts.rpcs, ...contracts.subscriptions].map(contract => [
+    contract.name, 'permissions' in contract ? contract.permissions : undefined,
+  ]);
+  assert.deepEqual(Object.fromEntries(permissions), {
+    'next-draft.get': ['workspace.read'],
+    'next-draft.ensure': ['workspace.write'],
+    'next-draft.run-async': ['workspace.write'],
+    'next-draft.set-active-slot': ['workspace.write'],
+    'next-draft.dismiss': ['workspace.write'],
+    'next-draft.list-profiles': ['workspace.read'],
+    'next-draft.stream': ['workspace.read'],
+  });
+});
+
 test('cold-disabled proxies rebind, broadcast, abort streams and release timers, settings and hooks', async t => {
   const timers = new Set<NodeJS.Timeout>();
   let cleaned = 0;
   const signals: AbortSignal[] = [];
   const mod = moduleFor(2, server => {
     server.registerSettings(nextDraftSettings).subscribe(() => {});
-    server.handle(getSuggestionRpc, () => ({ suggestion: null }));
+    server.handle(getSuggestionRpc, () => ({ state: null }));
     server.handle(suggestionsSubscription, (_, { signal }) => {
       signals.push(signal);
       return () => { cleaned++; };
@@ -185,7 +203,7 @@ test('cold-disabled proxies rebind, broadcast, abort streams and release timers,
   await assert.rejects(stream, /is disabled/);
   await assert.rejects(get, /is disabled/);
   await host.toggle(id, true);
-  assert.deepEqual(await get(), { suggestion: null });
+  assert.deepEqual(await get(), { state: null });
   const closed = stream();
   assert.equal(signals[0].aborted, false);
   assert.equal(host.docs.get(id)?.size, 1);
@@ -199,7 +217,7 @@ test('cold-disabled proxies rebind, broadcast, abort streams and release timers,
   for (const group of host.hooks.values()) assert.equal(group.size, 0);
   await assert.rejects(get, /is disabled/);
   await host.update({ enabledModules: { [id]: true } });
-  assert.deepEqual(await get(), { suggestion: null });
+  assert.deepEqual(await get(), { state: null });
   for (const group of host.hooks.values()) assert.equal(group.size, 1);
   assert.deepEqual(states, ['disabled', 'running', 'disabled', 'running']);
   assert(typeof release === 'function');

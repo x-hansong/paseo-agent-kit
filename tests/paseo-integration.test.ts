@@ -47,7 +47,19 @@ test('real Paseo compiler, PluginRuntime, open hook and live Next Draft toggles'
         const respond = (payload: object) => socket.send(JSON.stringify({
           type: 'session', message: { type: type.replace('_request', '_response'), payload: { requestId, ...payload } },
         }));
-        if (type === 'get_daemon_config_request') respond({ config: { agentProfiles: [], mcp: { injectIntoAgents: false } } });
+        if (type === 'get_daemon_config_request') respond({ config: {
+          agentProfiles: [{ id: 'sol', name: 'Sol', provider: 'codex' }], mcp: { injectIntoAgents: false },
+        } });
+        if (type === 'fetch_agent_request') respond({ agent: null, error: null });
+        if (type === 'fetch_agent_timeline_request') respond({
+          agentId: request.agentId, agent: null, direction: 'tail', projection: 'projected', epoch: 'test',
+          reset: false, staleCursor: false, gap: false, window: { minSeq: 1, maxSeq: 1, nextSeq: 2 },
+          startCursor: null, endCursor: null, hasOlder: false, hasNewer: false, error: null,
+          entries: [{
+            provider: 'codex', turnId: 'legacy', timestamp: new Date().toISOString(), seqStart: 1, seqEnd: 1,
+            sourceSeqRanges: [], collapsed: [], item: { type: 'assistant_message', text: 'Shall I run tests?' },
+          }],
+        });
         if (type === 'get_providers_snapshot_request') respond({ entries: [], generatedAt: new Date().toISOString() });
       });
       return host.attachPluginSocket(plugin, socket);
@@ -81,11 +93,18 @@ test('real Paseo compiler, PluginRuntime, open hook and live Next Draft toggles'
       assert.equal(result.status, enabled ? 'running' : 'disabled');
       const agentId = 'test-agent';
       const get = () => invoke('next-draft.get', { agentId });
-      if (enabled) assert.deepEqual(await get(), { suggestion: null });
-      else {
+      if (enabled) {
+        assert.deepEqual(await get(), { state: null });
+        const profiles = await invoke('next-draft.list-profiles');
+        assert.equal(profiles.resolvedDefault.name, 'Sol');
+        assert.equal(profiles.profiles.length, 1);
+      } else {
         await assert.rejects(get, /disabled/);
         assert.equal(await closed, undefined);
-        assert.deepEqual(events, [{ type: 'snapshot', suggestions: [] }]);
+        assert.deepEqual(events, [{ type: 'snapshot', states: [] }]);
+        for (const method of ['ensure', 'run-async', 'dismiss', 'set-active-slot', 'list-profiles']) {
+          await assert.rejects(invoke(`next-draft.${method}`, { agentId, slot: 'primary' }), /disabled/);
+        }
         await assert.rejects(stream().ready, /disabled/);
       }
       const opened = await runtime.sessionAttachments.open({
@@ -96,6 +115,29 @@ test('real Paseo compiler, PluginRuntime, open hook and live Next Draft toggles'
       assert.equal(opened.appendSystemPrompt?.includes(NEXT_DRAFT_SYSTEM_INSTRUCTION) ?? false, enabled);
       for (const m of (await status()).modules) assert.equal(m.lastOpenBeforeError, null);
     }
+    const agentId = 'legacy-agent';
+    const live = stream();
+    await live.ready;
+    const updates: unknown[] = [];
+    const ended = new Promise<void>(resolve => {
+      live.attach({ event: (event: unknown) => updates.push(event), closed: () => resolve() });
+    });
+    const { state } = await invoke('next-draft.ensure', { agentId });
+    assert.equal(state.primary.text, 'Run tests');
+    assert.equal(state.asyncStatus, 'idle');
+    assert.deepEqual(await invoke('next-draft.dismiss', { agentId, turnId: 'legacy' }), { cleared: true });
+    for (const enabled of [false, true]) {
+      await invoke('kit.set-module-enabled', { moduleId: 'next-draft', enabled });
+    }
+    await ended;
+    const restored = await invoke('next-draft.get', { agentId });
+    assert.deepEqual(updates, [
+      { type: 'snapshot', states: [] },
+      { type: 'upsert', state },
+      { type: 'upsert', state: restored.state },
+    ]);
+    assert.equal(restored.state.dismissedTurnId, 'legacy');
+    assert.deepEqual(restored.state.primary, state.primary);
   } finally {
     await runtime.stopAll();
   }

@@ -58,7 +58,7 @@ function useSuggestionController({
           .focus({ selection: { start: text.length, end: text.length } })
           .catch(() => {});
       }
-      void dismissRpc({ agentId, suggestionId }).catch(() => {});
+      void dismissRpc({ agentId, turnId: suggestionId }).catch(() => {});
       onWebSync();
     },
     [agentId, composer, dismissRpc, onWebSync, store],
@@ -67,7 +67,7 @@ function useSuggestionController({
   const dismissCurrent = useCallback(() => {
     if (!suggestion) return;
     store.markLocalDismissed(agentId, suggestion.id);
-    void dismissRpc({ agentId, suggestionId: suggestion.id }).catch(() => {});
+    void dismissRpc({ agentId, turnId: suggestion.id }).catch(() => {});
     onWebSync();
   }, [agentId, dismissRpc, onWebSync, store, suggestion]);
 

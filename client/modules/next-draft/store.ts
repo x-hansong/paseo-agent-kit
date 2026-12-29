@@ -1,11 +1,18 @@
 import { useSyncExternalStore } from "react";
-import type { SuggestionRecord } from "../../../shared/modules/next-draft/contracts.ts";
+import { getActiveCandidate, type DraftCandidate, type NextDraftAgentState } from "../../../shared/modules/next-draft/contracts.ts";
 import {
   DEFAULT_NEXT_DRAFT_SETTINGS,
   type NextDraftSettings,
 } from "../../../shared/modules/next-draft/settings.ts";
 
 type Listener = () => void;
+type SuggestionRecord = DraftCandidate & { agentId: string };
+
+// The single-slot UI uses its record id as the dismissal key, now scoped to a turn.
+function activeRecord(state: NextDraftAgentState): SuggestionRecord | null {
+  const draft = getActiveCandidate(state);
+  return draft && { ...draft, id: state.turnId, agentId: state.agentId };
+}
 
 export class SuggestionClientStore {
   private readonly records = new Map<string, SuggestionRecord>();
@@ -32,15 +39,18 @@ export class SuggestionClientStore {
 
   getVersion = (): number => this.version;
 
-  applySnapshot(list: readonly SuggestionRecord[]): void {
+  applySnapshot(list: readonly NextDraftAgentState[]): void {
     this.records.clear();
-    for (const rec of list) {
-      this.records.set(rec.agentId, rec);
+    for (const state of list) {
+      const rec = activeRecord(state);
+      if (rec) this.records.set(rec.agentId, rec);
     }
     this.emit();
   }
 
-  upsert(record: SuggestionRecord): void {
+  upsert(state: NextDraftAgentState): void {
+    const record = activeRecord(state);
+    if (!record) return this.clear(state.agentId);
     this.records.set(record.agentId, record);
     if (this.dismissedIds.get(record.agentId) !== record.id) {
       this.dismissedIds.delete(record.agentId);

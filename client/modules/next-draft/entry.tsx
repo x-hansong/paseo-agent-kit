@@ -26,7 +26,7 @@ export default function contribute(client: PluginClientContext) {
         .focus({ selection: { start: text.length, end: text.length } })
         .catch(() => {});
     }
-    void client.rpc(dismissSuggestionRpc, { agentId, suggestionId }).catch(() => {});
+    void client.rpc(dismissSuggestionRpc, { agentId, turnId: suggestionId }).catch(() => {});
     webBridge.sync();
   };
 
@@ -58,9 +58,9 @@ export default function contribute(client: PluginClientContext) {
   const stopSub = client.subscribe(suggestionsSubscription, {}, (event) => {
     if (disposed) return;
     if (event.type === "snapshot") {
-      store.applySnapshot(event.suggestions);
+      store.applySnapshot(event.states);
     } else if (event.type === "upsert") {
-      store.upsert(event.suggestion);
+      store.upsert(event.state);
     } else if (event.type === "clear") {
       store.clear(event.agentId);
     }
@@ -128,7 +128,7 @@ export default function contribute(client: PluginClientContext) {
         if (!rec) return;
         store.markLocalDismissed(agent.id, rec.id);
         void client
-          .rpc(dismissSuggestionRpc, { agentId: agent.id, suggestionId: rec.id })
+          .rpc(dismissSuggestionRpc, { agentId: agent.id, turnId: rec.id })
           .catch(() => {});
         webBridge.sync();
       },

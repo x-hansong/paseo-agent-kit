@@ -10,7 +10,13 @@ export const nextDraftSettingsSchema = z.object({
   localFallback: z.boolean().catch(true),
   desktopTabAccept: z.boolean().catch(true),
   spaceAcceptMode: spaceAcceptModeSchema.catch("mobile"),
-  showDesktopFooter: z.boolean().catch(false),
+  showDesktopFooter: z.boolean().catch(true),
+  asyncFallbackEnabled: z.boolean().catch(true),
+  asyncProfileName: z.string().catch("Sol"),
+  asyncProfileId: z.string().nullable().catch(null),
+  asyncThinkingOverride: z.enum(["low", "profile"]).catch("low"),
+  asyncTimeoutMs: z.number().int().min(5000).max(60000).catch(20000),
+  showManualTriggerOnEmpty: z.boolean().catch(true),
   disabledProviders: z.array(z.string()).catch([]),
 });
 

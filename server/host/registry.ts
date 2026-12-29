@@ -46,7 +46,10 @@ export const SERVER_MODULES: readonly KitServerModule[] = [
     contributeServer: contributeDraft,
     predeclaredContracts: {
       settings: [nextDraftSettings],
-      rpcs: [draft.getSuggestionRpc, draft.dismissSuggestionRpc],
+      rpcs: [
+        draft.getSuggestionRpc, draft.ensureSuggestionRpc, draft.runAsyncSuggestionRpc,
+        draft.setActiveSlotRpc, draft.dismissSuggestionRpc, draft.listProfilesRpc,
+      ],
       subscriptions: [draft.suggestionsSubscription],
     },
   },

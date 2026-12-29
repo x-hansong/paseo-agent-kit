@@ -3,7 +3,7 @@ export interface ParsedSuggestion {
   readonly alternatives: readonly string[];
 }
 
-const MAX_DRAFT_CHARS = 100;
+const MAX_DRAFT_CHARS = 140;
 
 const unsafePatterns = [
   /sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}/,
@@ -90,20 +90,40 @@ function candidates(payload: string): unknown[] {
   return [payload];
 }
 
+export function parseCandidates(values: readonly unknown[]): ParsedSuggestion | null {
+  const drafts = new Map<string, string>();
+  for (const raw of values) {
+    if (typeof raw !== "string") continue;
+    const text = sanitizeDraft(raw);
+    if (!text || drafts.has(text.toLowerCase())) continue;
+    drafts.set(text.toLowerCase(), text);
+    if (drafts.size === 3) break;
+  }
+  const [text, ...alternatives] = drafts.values();
+  return text ? { text, alternatives } : null;
+}
+
 export function parseInlineNextTag(replyText: string): ParsedSuggestion | null {
   for (const line of proseLines(replyText).reverse()) {
     const match = tagParen.exec(line) ?? tagQuote.exec(line);
     if (!match) continue;
-    const drafts = new Map<string, string>();
-    for (const raw of candidates(match[1].trim())) {
-      if (typeof raw !== "string") continue;
-      const text = sanitizeDraft(raw);
-      if (!text || drafts.has(text.toLowerCase())) continue;
-      drafts.set(text.toLowerCase(), text);
-      if (drafts.size === 3) break;
-    }
-    const [text, ...alternatives] = drafts.values();
-    if (text) return { text, alternatives };
+    const draft = parseCandidates(candidates(match[1].trim()));
+    if (draft) return draft;
   }
   return null;
+}
+
+export function parseAsyncModelOutput(rawText: string): ParsedSuggestion | null {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(rawText);
+  try {
+    const value: unknown = JSON.parse(fenced?.[1] ?? rawText);
+    if (Array.isArray(value)) return parseCandidates(value);
+    if (value && typeof value === "object" && "primary" in value && typeof value.primary === "string") {
+      const rest = "alternatives" in value && Array.isArray(value.alternatives) ? value.alternatives : [];
+      return parseCandidates([value.primary, ...rest]);
+    }
+  } catch {
+    // Some providers follow the inline instruction instead of returning JSON.
+  }
+  return parseInlineNextTag(rawText);
 }
