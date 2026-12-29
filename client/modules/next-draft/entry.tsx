@@ -116,31 +116,41 @@ export default function contribute(client: PluginClientContext) {
   });
 
   // Register Settings screen under Settings -> Plugins (keep sidebar minimal).
-  cleanups.push(
-    client.addSettingsScreen({
-      id: "next-draft-settings",
-      title: nextDraftMessages.message("pluginTitle"),
-      icon: "Sparkles",
-      Component: NextDraftSettingsScreen,
-    }),
-  );
+  try {
+    cleanups.push(
+      client.addSettingsScreen({
+        id: "next-draft-settings",
+        title: nextDraftMessages.message("pluginTitle"),
+        icon: "Sparkles",
+        Component: NextDraftSettingsScreen,
+      }),
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.message} | ${String(err.stack ?? "").slice(0, 180)}` : String(err);
+    throw new Error(`[step:addSettingsScreen] ${msg}`);
+  }
 
   // Prefer native ChatFooterItem (>=0.21) with ComposerPillItem fallback for older clients.
-  if (typeof client.addChatFooterItem === "function") {
-    cleanups.push(
-      client.addChatFooterItem({
-        id: "next-draft-footer",
-        Component: createNextDraftFooterComponent(store),
-      }),
-    );
-  } else if (typeof client.addComposerPillItem === "function") {
-    cleanups.push(
-      client.addComposerPillItem({
-        id: "next-draft-pill",
-        title: nextDraftMessages.message("pillLabel"),
-        Component: createNextDraftFallbackPillComponent(store),
-      }),
-    );
+  try {
+    if (typeof client.addChatFooterItem === "function") {
+      cleanups.push(
+        client.addChatFooterItem({
+          id: "next-draft-footer",
+          Component: createNextDraftFooterComponent(store),
+        }),
+      );
+    } else if (typeof client.addComposerPillItem === "function") {
+      cleanups.push(
+        client.addComposerPillItem({
+          id: "next-draft-pill",
+          title: nextDraftMessages.message("pillLabel"),
+          Component: createNextDraftFallbackPillComponent(store),
+        }),
+      );
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.message} | ${String(err.stack ?? "").slice(0, 180)}` : String(err);
+    throw new Error(`[step:addChatFooterItem] ${msg}`);
   }
 
   const safeRegister = (label: string, register: () => () => void) => {
