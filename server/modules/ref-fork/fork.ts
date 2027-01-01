@@ -220,6 +220,21 @@ async function sourceEntries(paseo: PaseoApi, agentId: string, source: ResolvedS
   return source.kind === "timeline_fallback" ? source.entries : fetchAllTimelineEntries(paseo, agentId);
 }
 
+export function selectApplicableProfiles<T extends { id: string; provider: string }>(
+  rawProfiles: readonly T[],
+  readyProviderIds: ReadonlySet<string> | null,
+): T[] {
+  const seenIds = new Set<string>();
+  const result: T[] = [];
+  for (const profile of rawProfiles) {
+    if (seenIds.has(profile.id)) continue;
+    if (readyProviderIds && !readyProviderIds.has(profile.provider)) continue;
+    seenIds.add(profile.id);
+    result.push(profile);
+  }
+  return result;
+}
+
 export async function handleInspectTurns(
   input: RpcInput<typeof inspectTurnsRpc>,
   context: PluginHandlerContext,
@@ -311,16 +326,6 @@ export async function handleInspectTurns(
     gitRepoRoot,
   });
 
-  const profiles = (configResult?.config.agentProfiles ?? []).map((p) => ({
-    id: p.id,
-    name: p.name,
-    provider: p.provider,
-    model: p.model ?? null,
-    modeId: p.modeId ?? null,
-    thinkingOptionId: p.thinkingOptionId ?? null,
-    notes: p.notes ?? null,
-  }));
-
   const providers = (providerSnap?.entries ?? [])
     .filter((entry) => entry.enabled && entry.status === "ready")
     .map((entry) => ({
@@ -353,6 +358,22 @@ export async function handleInspectTurns(
         label: m.label,
       })),
     }));
+
+  const readyProviderIds =
+    providers.length > 0 ? new Set(providers.map((p) => p.provider)) : null;
+
+  const profiles = selectApplicableProfiles(
+    configResult?.config.agentProfiles ?? [],
+    readyProviderIds,
+  ).map((p) => ({
+    id: p.id,
+    name: p.name,
+    provider: p.provider,
+    model: p.model ?? null,
+    modeId: p.modeId ?? null,
+    thinkingOptionId: p.thinkingOptionId ?? null,
+    notes: p.notes ?? null,
+  }));
 
   return {
     agentId: agent.id,

@@ -210,6 +210,14 @@ export function RefForkScreen({
   });
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const { refetch: refetchInspect } = inspectQuery;
+
+  // Refresh latest host profile order and availability whenever the Target picker opens.
+  useEffect(() => {
+    if (activeModal === "target" && agentId && !isAutoRun) {
+      void refetchInspect();
+    }
+  }, [activeModal, agentId, isAutoRun, refetchInspect]);
 
   const [selectedTurnIndex, setSelectedTurnIndex] = useState<number | null>(
     initialCutoffTurnIndex ?? null,
